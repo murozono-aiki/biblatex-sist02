@@ -1,4 +1,4 @@
-\ProvidesFile{sist02.cbx}[2026/05/21 v6.0 biblatex citation style for SIST02 (Strict Numeric Comp)]
+\ProvidesFile{sist02.cbx}[2026/12/21 v7.0 biblatex citation style for SIST02 (Strict Numeric Comp + Slide Mode)]
 
 % ==============================================================================
 % SIST 02 準拠 biblatex 引用スタイルファイル (Citation Style)
@@ -6,10 +6,18 @@
 
 \RequireCitationStyle{numeric-comp}
 
+% numeric-comp 元の \textcite を退避 (slide=false 時にそのまま利用)
+\NewCommandCopy{\sist@numtextcite}{\textcite}
+
 % ------------------------------------------------------------------------------
 % 1. オプション設定 (複数参照時のソート強制 / 上付き引用切替)
 % ------------------------------------------------------------------------------
 \ExecuteBibliographyOptions{sortcites=true}
+
+% sist02.bbx 未読込時 (citestyle=sist02 単体指定) のためのフォールバック定義
+\providetoggle{sist@slide}
+\providetoggle{isjapanese}
+\ifcsdef{blx@catg@featured}{}{\DeclareBibliographyCategory{featured}}
 
 % 本文中の引用を上付き [1] にするか通常位置 [1] にするかを切り替えるオプション
 % デフォルト: superscript=true (上付き [1])
@@ -47,11 +55,179 @@
     {\mkbibinlinebrackets{#1}}%
 }
 
+% \cites / \parencites 用: slide=true 時は外側の角括弧を付けない
+\newcommand*{\mkbibsistmulticite}[1]{%
+  \iftoggle{sist@slide}%
+    {#1}%
+    {\mkbibsistcite{#1}}%
+}
+
 % ------------------------------------------------------------------------------
-% 4. 引用コマンドの定義
+% 4. スライドモード用短縮引用ヘルパー (slide=true 時)
 % ------------------------------------------------------------------------------
-% 標準引用 (\cite, \parencite): superscript オプションに従う
-\DeclareCiteCommand{\cite}[\mkbibsistcite]
+\newtoggle{sist@citehasjp}
+\newtoggle{sist@citeprescanned}
+\newcommand*{\sist@slidecitesep}{;\space}
+
+% 複数引用キー群に和文エントリが含まれるかを事前判定 (全角（）/ 半角 () の切替用)
+\DeclareCiteCommand{\sist@scanjp}
+  {\boolfalse{citetracker}%
+   \boolfalse{pagetracker}%
+   \global\togglefalse{sist@citehasjp}%
+   \global\toggletrue{sist@citeprescanned}}
+  {\ifcsdef{sist@detectentrylang}{\sist@detectentrylang}{}%
+   \iftoggle{isjapanese}{\global\toggletrue{sist@citehasjp}}{}}
+  {}
+  {}
+
+\newcommand*{\sist@set@citehasjp}[1]{%
+  \sist@scanjp{#1}%
+}
+
+% スライド用短縮著者名フォーマット (姓のみ・団体名はそのまま・ほか/et al. 自動判定)
+\DeclareNameFormat{sist-short-name}{%
+  \ifnumequal{\value{listcount}}{1}
+    {\gdef\sist@prevnamewestern{0}%
+     \gdef\sist@listwestern{0}}
+    {\ifdefstring{\sist@currnamewestern}{1}
+       {\gdef\sist@prevnamewestern{1}}
+       {\gdef\sist@prevnamewestern{0}}}%
+  \gdef\sist@currnamewestern{0}%
+  \def\sist@namemode{auto}%
+  \ifitemannotation{japanese}{\def\sist@namemode{japanese}}{}%
+  \ifitemannotation{western}{\def\sist@namemode{western}}{}%
+  \ifitemannotation{foreign}{\def\sist@namemode{western}}{}%
+  \ifitemannotation{katakana}{\def\sist@namemode{western}}{}%
+  \ifitemannotation{literal}{\def\sist@namemode{literal}}{}%
+  \ifdefstring{\sist@namemode}{auto}
+    {\iffieldequalstr{authorstyle}{japanese}
+       {\def\sist@namemode{japanese}}
+       {\iffieldequalstr{authorstyle}{western}
+          {\def\sist@namemode{western}}
+          {}}}
+    {}%
+  \ifdefstring{\sist@namemode}{auto}
+    {\ifdefvoid{\namepartgiven}
+       {\def\sist@namemode{literal}}
+       {\ifdefvoid{\namepartfamily}
+          {\def\sist@namemode{literal}}
+          {\ifcsdef{sist@ifkanjihira}
+             {\sist@ifkanjihira{\namepartfamily}
+                {\def\sist@namemode{japanese}}
+                {\sist@ifkanjihira{\namepartgiven}
+                   {\def\sist@namemode{japanese}}
+                   {\def\sist@namemode{western}}}}
+             {\def\sist@namemode{western}}}}}
+    {}%
+  \ifdefstring{\sist@namemode}{western}
+    {\gdef\sist@currnamewestern{1}%
+     \gdef\sist@listwestern{1}}
+    {}%
+  \usebibmacro{name:delim}{#1}%
+  \usebibmacro{name:hook}{#1}%
+  \ifdefstring{\sist@namemode}{literal}
+    {\ifdefvoid{\namepartprefix}{}{\namepartprefix\addspace}%
+     \namepartfamily
+     \ifdefvoid{\namepartsuffix}{}{\addcomma\space\namepartsuffix}%
+     \ifdefvoid{\namepartgiven}{}{\addspace\namepartgiven}}
+    {\ifdefstring{\sist@namemode}{japanese}
+       {\namepartfamily}
+       {\ifuseprefix
+          {\ifdefvoid{\namepartprefix}{}{\namepartprefix\addspace}\namepartfamily}
+          {\namepartfamily}}}%
+  \usebibmacro{name:andothers}%
+}
+
+% スライド用の短縮引用リンク (URL / DOI がある場合のみリンク化、未定義文献への壊れた内部リンク防止)
+\newcommand*{\sist@slidecitelink}[1]{%
+  \ifcsdef{sist@slidelink}%
+    {\sist@slidelink{#1}}%
+    {#1}%
+}
+
+% スライド用短縮引用コア (括弧なし):
+%   @standard -> 規格番号:年
+%   @online 等 -> author -> editor -> organization -> publisher -> title + 年
+%   その他     -> author -> editor -> holder -> organization -> title + 年
+\newbibmacro*{sist:slide:citecore}{%
+  \ifcsdef{sist@detectentrylang}{\sist@detectentrylang}{}%
+  \gdef\sist@currnamewestern{0}%
+  \gdef\sist@prevnamewestern{0}%
+  \gdef\sist@listwestern{0}%
+  \ifentrytype{standard}%
+    {\sist@slidecitelink{%
+       \ifcsdef{sist:slide:stdnum}%
+         {\usebibmacro{sist:slide:stdnum}}%
+         {\printfield{number}%
+          \iffieldundef{year}{}{\printtext{:}\printfield{year}}}}}%
+    {\sist@slidecitelink{%
+       \ifnameundef{author}%
+         {\ifnameundef{editor}%
+            {\ifnameundef{holder}%
+               {\iflistundef{organization}%
+                  {\iflistundef{publisher}%
+                     {\printfield[default]{title}}%
+                     {\printlist{publisher}}}%
+                  {\printlist{organization}}}%
+               {\printnames[sist-short-name]{holder}}}%
+            {\printnames[sist-short-name]{editor}}}%
+         {\printnames[sist-short-name]{author}}%
+       \iffieldundef{updateyear}%
+         {\iffieldundef{year}{}{\printtext{,\space}\printfield{year}}}%
+         {\printtext{,\space}\printfield{updateyear}}}}%
+}
+
+% スライド用 \textcite コア: 和文は「著者（年）」、欧文は「著者 (年)」
+\newbibmacro*{sist:slide:textcitecore}{%
+  \ifcsdef{sist@detectentrylang}{\sist@detectentrylang}{}%
+  \gdef\sist@currnamewestern{0}%
+  \gdef\sist@prevnamewestern{0}%
+  \gdef\sist@listwestern{0}%
+  \ifentrytype{standard}%
+    {\sist@slidecitelink{%
+       \ifcsdef{sist:slide:stdnum}%
+         {\usebibmacro{sist:slide:stdnum}}%
+         {\printfield{number}%
+          \iffieldundef{year}{}{\printtext{:}\printfield{year}}}}}%
+    {\ifnameundef{author}%
+       {\ifnameundef{editor}%
+          {\ifnameundef{holder}%
+             {\iflistundef{organization}%
+                {\iflistundef{publisher}%
+                   {\sist@slidecitelink{\printfield[default]{title}}}%
+                   {\printlist{publisher}}}%
+                {\printlist{organization}}}%
+             {\printnames[sist-short-name]{holder}}}%
+          {\printnames[sist-short-name]{editor}}}%
+       {\printnames[sist-short-name]{author}}%
+     \iffieldundef{updateyear}%
+       {\iffieldundef{year}%
+          {}%
+          {\iftoggle{isjapanese}%
+             {\textnormal{（}\sist@slidecitelink{\printfield{year}}\textnormal{）}}%
+             {\addspace\mkbibparens{\sist@slidecitelink{\printfield{year}}}}}}%
+       {\iftoggle{isjapanese}%
+          {\textnormal{（}\sist@slidecitelink{\printfield{updateyear}}\textnormal{）}}%
+          {\addspace\mkbibparens{\sist@slidecitelink{\printfield{updateyear}}}}}}%
+}
+
+\newbibmacro*{sist:slide:prenote}{%
+  \iffieldundef{prenote}%
+    {}%
+    {\printfield{prenote}\setunit{\addspace}}%
+}
+
+\newbibmacro*{sist:slide:postnote}{%
+  \iffieldundef{postnote}%
+    {}%
+    {\setunit{\addcomma\space}\printfield{postnote}}%
+}
+
+% ------------------------------------------------------------------------------
+% 5. 引用コマンドの定義
+% ------------------------------------------------------------------------------
+% slide=false 用の数値引用コマンド
+\DeclareCiteCommand{\sist@numcite}[\mkbibsistcite]
   {\usebibmacro{cite:init}%
    \usebibmacro{prenote}}
   {\usebibmacro{citeindex}%
@@ -60,7 +236,61 @@
   {\usebibmacro{cite:dump}%
    \usebibmacro{postnote}}
 
-\DeclareCiteCommand{\parencite}[\mkbibsistcite]
+% slide=true 用の括弧付き短縮引用コマンド (和文を含む場合は全角（）、欧文のみは半角())
+\DeclareCiteCommand{\sist@slidecite}
+  {\iftoggle{sist@citeprescanned}{}{\global\togglefalse{sist@citehasjp}}%
+   \printtext{\iftoggle{sist@citehasjp}{\textnormal{（}}{\textnormal{(}}}%
+   \usebibmacro{sist:slide:prenote}}
+  {\ifnumgreater{\value{citecount}}{1}{\printtext{\sist@slidecitesep}}{}%
+   \usebibmacro{sist:slide:citecore}}
+  {}
+  {\usebibmacro{sist:slide:postnote}%
+   \printtext{\iftoggle{sist@citehasjp}{\textnormal{）}}{\textnormal{)}}}%
+   \global\togglefalse{sist@citeprescanned}}
+
+\DeclareCiteCommand{\sist@slidetextcite}
+  {\usebibmacro{sist:slide:prenote}}
+  {\ifnumgreater{\value{citecount}}{1}{\printtext{\sist@slidecitesep}}{}%
+   \usebibmacro{sist:slide:textcitecore}}
+  {}
+  {\usebibmacro{sist:slide:postnote}}
+
+% \footcite / \footcitetext: slide=true 時はスライド下部に簡易1行書誌を出力
+\DeclareCiteCommand{\footcite}[\mkbibfootnote]
+  {\iftoggle{sist@slide}%
+     {\usebibmacro{prenote}}%
+     {\usebibmacro{cite:init}%
+      \usebibmacro{prenote}}}
+  {\iftoggle{sist@slide}%
+     {\ifnumgreater{\value{citecount}}{1}{\printtext{\sist@slidecitesep}}{}%
+      \usebibmacro{sist:slide:print}}%
+     {\usebibmacro{citeindex}%
+      \usebibmacro{cite:comp}}}
+  {}
+  {\iftoggle{sist@slide}%
+     {\usebibmacro{postnote}\addperiod}%
+     {\usebibmacro{cite:dump}%
+      \usebibmacro{postnote}}}
+
+\DeclareCiteCommand{\footcitetext}[\mkbibfootnotetext]
+  {\iftoggle{sist@slide}%
+     {\usebibmacro{prenote}}%
+     {\usebibmacro{cite:init}%
+      \usebibmacro{prenote}}}
+  {\iftoggle{sist@slide}%
+     {\ifnumgreater{\value{citecount}}{1}{\printtext{\sist@slidecitesep}}{}%
+      \usebibmacro{sist:slide:print}}%
+     {\usebibmacro{citeindex}%
+      \usebibmacro{cite:comp}}}
+  {}
+  {\iftoggle{sist@slide}%
+     {\usebibmacro{postnote}\addperiod}%
+     {\usebibmacro{cite:dump}%
+      \usebibmacro{postnote}}}
+
+% \smartcite: 脚注内なら括弧短縮引用、本文なら \footcite
+% ※ \iffootnote はラッパ展開前に判定する必要があるため、別コマンドで分岐する
+\DeclareCiteCommand{\sist@orig@smartcite}[\iffootnote{\mkbibparens}{\mkbibfootnote}]
   {\usebibmacro{cite:init}%
    \usebibmacro{prenote}}
   {\usebibmacro{citeindex}%
@@ -68,6 +298,27 @@
   {}
   {\usebibmacro{cite:dump}%
    \usebibmacro{postnote}}
+
+\DeclareCiteCommand{\sist@footcite@raw}[\mkbibfootnote]
+  {\usebibmacro{prenote}}
+  {\ifnumgreater{\value{citecount}}{1}{\printtext{\sist@slidecitesep}}{}%
+   \usebibmacro{sist:slide:print}}
+  {}
+  {\usebibmacro{postnote}\addperiod}
+
+% \citetitle: slide=true 時は url/doi があればタイトルへリンク付与
+\DeclareCiteCommand{\citetitle}
+  {\boolfalse{citetracker}%
+   \boolfalse{pagetracker}%
+   \usebibmacro{prenote}}
+  {\ifciteindex
+     {\indexfield{indextitle}}
+     {}%
+   \iftoggle{sist@slide}%
+     {\sist@slidecitelink{\printfield[default]{title}}}%
+     {\printfield[citetitle]{labeltitle}}}
+  {\multicitedelim}
+  {\usebibmacro{postnote}}
 
 % 明示的に上付き [1] を出力する引用コマンド (\supercite)
 \DeclareCiteCommand{\supercite}[\mkbibsuperbracketsnobreak]
@@ -89,8 +340,186 @@
   {\usebibmacro{cite:dump}%
    \usebibmacro{postnote}}
 
-\DeclareMultiCiteCommand{\cites}[\mkbibsistcite]{\cite}{\multicitedelim}
-\DeclareMultiCiteCommand{\parencites}[\mkbibsistcite]{\parencite}{\multicitedelim}
+% ------------------------------------------------------------------------------
+% 6. 引数後置オプション [f] (featured カテゴリ登録) 対応ラッパー
+% ------------------------------------------------------------------------------
+% 例: \cite{key}[f], \cite[p. 42]{key}[f], \footcite{key}[f], \cite{a,b}[f]
+%     ※ 空白を挟んだ "[...]" は対象外 (!o)。"f" 以外が直後に来た場合はそのまま再出力。
+\ExplSyntaxOn
+\cs_new_protected:Npn \sist_maybe_feature:nn #1#2
+  {
+    \str_if_eq:nnT {#2} {f}
+      { \addtocategory{featured}{#1} }
+  }
+\cs_new_protected:Npn \sist_reemit_if_not_f:n #1
+  {
+    \str_if_eq:nnF {#1} {f}
+      { [#1] }
+  }
+
+\cs_new_protected:Npn \sist_dispatch_cite:Nnnnnn #1#2#3#4#5#6
+  {
+    \IfValueT {#6} { \sist_maybe_feature:nn {#5} {#6} }
+    \IfBooleanTF {#2}
+      {
+        \IfNoValueTF {#3}
+          { #1*{#5} }
+          {
+            \IfNoValueTF {#4}
+              { #1*[#3]{#5} }
+              { #1*[#3][#4]{#5} }
+          }
+      }
+      {
+        \IfNoValueTF {#3}
+          { #1{#5} }
+          {
+            \IfNoValueTF {#4}
+              { #1[#3]{#5} }
+              { #1[#3][#4]{#5} }
+          }
+      }
+    \IfValueT {#6} { \sist_reemit_if_not_f:n {#6} }
+  }
+
+\cs_new_protected:Npn \sist_wrap_citecmd:N #1
+  {
+    \cs_new_eq:cN { sist@orig@ \cs_to_str:N #1 } #1
+    \RenewDocumentCommand {#1} { s o o m !o }
+      {
+        \exp_args:Nc \sist_dispatch_cite:Nnnnnn { sist@orig@ \cs_to_str:N #1 }
+          {##1} {##2} {##3} {##4} {##5}
+      }
+  }
+
+\cs_new_protected:Npn \sist_dispatch_maincite:nnnnn #1#2#3#4#5
+  {
+    \IfValueT {#5} { \sist_maybe_feature:nn {#4} {#5} }
+    \iftoggle{sist@slide}
+      {
+        \sist@set@citehasjp{#4}
+        \IfBooleanTF {#1}
+          {
+            \IfNoValueTF {#2}
+              { \sist@slidecite*{#4} }
+              {
+                \IfNoValueTF {#3}
+                  { \sist@slidecite*[#2]{#4} }
+                  { \sist@slidecite*[#2][#3]{#4} }
+              }
+          }
+          {
+            \IfNoValueTF {#2}
+              { \sist@slidecite{#4} }
+              {
+                \IfNoValueTF {#3}
+                  { \sist@slidecite[#2]{#4} }
+                  { \sist@slidecite[#2][#3]{#4} }
+              }
+          }
+      }
+      {
+        \IfBooleanTF {#1}
+          {
+            \IfNoValueTF {#2}
+              { \sist@numcite*{#4} }
+              {
+                \IfNoValueTF {#3}
+                  { \sist@numcite*[#2]{#4} }
+                  { \sist@numcite*[#2][#3]{#4} }
+              }
+          }
+          {
+            \IfNoValueTF {#2}
+              { \sist@numcite{#4} }
+              {
+                \IfNoValueTF {#3}
+                  { \sist@numcite[#2]{#4} }
+                  { \sist@numcite[#2][#3]{#4} }
+              }
+          }
+      }
+    \IfValueT {#5} { \sist_reemit_if_not_f:n {#5} }
+  }
+
+\RenewDocumentCommand {\cite} { s o o m !o }
+  { \sist_dispatch_maincite:nnnnn {#1} {#2} {#3} {#4} {#5} }
+\RenewDocumentCommand {\parencite} { s o o m !o }
+  { \sist_dispatch_maincite:nnnnn {#1} {#2} {#3} {#4} {#5} }
+\RenewDocumentCommand {\autocite} { s o o m !o }
+  { \sist_dispatch_maincite:nnnnn {#1} {#2} {#3} {#4} {#5} }
+
+\cs_new_protected:Npn \sist_dispatch_smartcite:nnnnn #1#2#3#4#5
+  {
+    \IfValueT {#5} { \sist_maybe_feature:nn {#4} {#5} }
+    \iftoggle{sist@slide}
+      {
+        \iftoggle{blx@footnote}
+          { \exp_args:NnnnV \sist_dispatch_maincite:nnnnn {#1} {#2} {#3} {#4} \c_novalue_tl }
+          {
+            \IfNoValueTF {#2}
+              { \sist@footcite@raw{#4} }
+              {
+                \IfNoValueTF {#3}
+                  { \sist@footcite@raw[#2]{#4} }
+                  { \sist@footcite@raw[#2][#3]{#4} }
+              }
+          }
+      }
+      {
+        \IfNoValueTF {#2}
+          { \sist@orig@smartcite{#4} }
+          {
+            \IfNoValueTF {#3}
+              { \sist@orig@smartcite[#2]{#4} }
+              { \sist@orig@smartcite[#2][#3]{#4} }
+          }
+      }
+    \IfValueT {#5} { \sist_reemit_if_not_f:n {#5} }
+  }
+
+\RenewDocumentCommand {\smartcite} { s o o m !o }
+  { \sist_dispatch_smartcite:nnnnn {#1} {#2} {#3} {#4} {#5} }
+
+\cs_new_protected:Npn \sist_dispatch_textcite:nnnnn #1#2#3#4#5
+  {
+    \IfValueT {#5} { \sist_maybe_feature:nn {#4} {#5} }
+    \iftoggle{sist@slide}
+      {
+        \IfNoValueTF {#2}
+          { \sist@slidetextcite{#4} }
+          {
+            \IfNoValueTF {#3}
+              { \sist@slidetextcite[#2]{#4} }
+              { \sist@slidetextcite[#2][#3]{#4} }
+          }
+      }
+      {
+        \IfNoValueTF {#2}
+          { \sist@numtextcite{#4} }
+          {
+            \IfNoValueTF {#3}
+              { \sist@numtextcite[#2]{#4} }
+              { \sist@numtextcite[#2][#3]{#4} }
+          }
+      }
+    \IfValueT {#5} { \sist_reemit_if_not_f:n {#5} }
+  }
+
+\RenewDocumentCommand {\textcite} { s o o m !o }
+  { \sist_dispatch_textcite:nnnnn {#1} {#2} {#3} {#4} {#5} }
+
+\sist_wrap_citecmd:N \footcite
+\sist_wrap_citecmd:N \footcitetext
+\sist_wrap_citecmd:N \fullcite
+\sist_wrap_citecmd:N \footfullcite
+\sist_wrap_citecmd:N \supercite
+\sist_wrap_citecmd:N \inlinecite
+\sist_wrap_citecmd:N \citetitle
+\ExplSyntaxOff
+
+\DeclareMultiCiteCommand{\cites}[\mkbibsistmulticite]{\cite}{\multicitedelim}
+\DeclareMultiCiteCommand{\parencites}[\mkbibsistmulticite]{\parencite}{\multicitedelim}
 \DeclareMultiCiteCommand{\supercites}[\mkbibsuperbracketsnobreak]{\supercite}{\multicitedelim}
 \DeclareMultiCiteCommand{\inlinecites}[\mkbibinlinebrackets]{\inlinecite}{\multicitedelim}
 

@@ -46,13 +46,31 @@ lualatex main.tex
 
 | オプション | 既定値 | 用途 |
 |---|---|---|
-| `superscript=true \| false` | `true` | `\cite` 等を上付き `[1]` にするか、通常位置 `[1]` にするか切替 |
+| `superscript=true \| false` | `true` | 文書モードで `\cite` 等を上付き `[1]` にするか、通常位置 `[1]` にするか切替 |
+| `slide=true \| false` | `false` | スライド向け簡易表示モード（番号なし箇条書き・短縮引用・タイトルへの URL/DOI リンク化） |
 | `urldatelabel=accessed \| cited` | `accessed` | 入手日付ラベルの既定値（`参照` / `accessed` または `入手` / `cited`） |
-| `maxbibnames=<N>` / `minbibnames=<N>` | `999` | 著者を `ほか` / `et al.` で省略する人数のしきい値 |
+| `maxbibnames=<N>` / `minbibnames=<N>` | `999`（スライド時は `2` / `1`） | 著者を `ほか` / `et al.` で省略する人数のしきい値 |
 
-- `\cite{key}` / `\parencite{key}` / `\autocite{key}`: `superscript` 設定に従って `[1]` を出力（連続番号は `[1–3]` に圧縮）
+- `\cite{key}` / `\parencite{key}` / `\autocite{key}`: 文書モードでは `superscript` 設定に従って `[1]` を出力。`slide=true` では短縮引用（和文を含む場合は `（西, 石原, 2003）`、欧文のみは `(Fan et al., 2006)`）を出力
+- `\textcite{key}`: 文書モードでは `著者名 [1]`、`slide=true` では `西, 石原（2003）` / `Fan et al. (2006)` を出力
+- `\footcite{key}` / `\smartcite{key}`: `slide=true` ではスライド下部（脚注）に簡易 1 行書誌を出力（`\footcite[出典：][]{key}` で接頭辞も指定可能）
 - `\supercite{key}` / `\inlinecite{key}`: 設定に関わらず常に上付き `[1]` / 通常位置 `[1]` を出力
-- `\textcite{key}`: `著者名 [1]` の形で文中に組み込み
+- **重要文献のみ末尾に出力**: 引用コマンド直後に `[f]` を付けると `featured` カテゴリへ自動登録されます（例: `\cite{key}[f]`、`\footcite{key}[f]`）。末尾で `\printbibliography[category=featured,heading=none]` を呼ぶと登録分のみ出力されます。
+
+### スライドモード（`slide=true`）の記述例
+
+```latex
+\usepackage[backend=biber,style=sist02,slide=true]{biblatex}
+\addbibresource{references.bib}
+
+% 本文中: 短縮引用（[f] を付けると末尾の重要文献リストにも登録）
+和文論文\cite{nishi2003}[f]、欧文論文\cite[p. 42]{fan2006}。
+% スライド下部: 1行出典（ビジネス向け接頭辞の例）
+グラフの説明\footcite[出典：][]{sakamoto2005}[f]。
+
+% 末尾スライド: [f] または \addtocategory{featured}{...} で指定した文献のみ箇条書き表示
+\printbibliography[category=featured,heading=none]
+```
 
 ---
 

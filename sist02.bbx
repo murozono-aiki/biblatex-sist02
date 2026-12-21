@@ -1,4 +1,4 @@
-\ProvidesFile{sist02.bbx}[2026/11/27 v10.1 biblatex bibliography style for SIST02 (Strict Full Compliance)]
+\ProvidesFile{sist02.bbx}[2026/12/21 v11.0 biblatex bibliography style for SIST02 (Strict Full Compliance + Slide Mode)]
 
 % ==============================================================================
 % SIST 02-2007 (科学技術情報流通技術基準: 参照文献の書き方) 完全記述準拠
@@ -32,6 +32,38 @@
 \newcommand*{\sist@urldatelabelopt}{accessed}
 \DeclareBibliographyOption[string]{urldatelabel}{%
   \def\sist@urldatelabelopt{#1}%
+}
+
+% スライド向け簡易表示モード切替オプション:
+%   slide=false (既定: SIST 02-2007 完全記述準拠・番号付き一覧)
+%   slide=true  (スライド向け簡易記述・番号なし箇条書き・短縮引用対応)
+\newtoggle{sist@slide}
+\togglefalse{sist@slide}
+
+% 末尾の重要文献フィルタ用カテゴリ (featured) を既定で用意
+\ifcsdef{blx@catg@featured}{}{\DeclareBibliographyCategory{featured}}
+
+% スライド向け番号なし箇条書き文献一覧環境
+\defbibenvironment{sist-slide}
+  {\begin{itemize}}
+  {\end{itemize}}
+  {\item}
+
+\DeclareBibliographyOption[boolean]{slide}[true]{%
+  \settoggle{sist@slide}{#1}%
+  \iftoggle{sist@slide}
+    {\ExecuteBibliographyOptions{
+       maxbibnames=2,
+       minbibnames=1,
+       maxcitenames=2,
+       mincitenames=1,
+     }%
+     \ifcsdef{BiblatexSplitbibDefernumbersWarningOff}{\BiblatexSplitbibDefernumbersWarningOff}{}%
+     \defbibenvironment{bibliography}
+       {\begin{itemize}}
+       {\end{itemize}}
+       {\item}}
+    {}%
 }
 
 % ------------------------------------------------------------------------------
@@ -895,133 +927,307 @@
 }
 
 % ------------------------------------------------------------------------------
-% 8. 資料種類別ドライバ定義 (SIST 02 5.1〜5.13 + BibLoom 全36タイプ対応)
+% 8. スライド向け簡易書誌マクロ (slide=true 時・\footcite 共通)
+% ------------------------------------------------------------------------------
+% URL または DOI がある場合にタイトル文字列へリンクを付与する (hyperref 読込時)
+\newcommand*{\sist@slidelink}[1]{%
+  \ifcsdef{href}%
+    {\iffieldundef{url}%
+       {\iffieldundef{doi}%
+          {#1}%
+          {\href{https://doi.org/\thefield{doi}}{#1}}}%
+       {\href{\thefield{url}}{#1}}}%
+    {#1}%
+}
+
+% スライド用のタイトル表示 (shorttitle は使わず title [+ subtitle] をそのまま使用しリンク化)
+\newbibmacro*{sist:slide:title}{%
+  \iffieldundef{title}%
+    {}%
+    {\sist@slidelink{%
+       \printfield[default]{title}%
+       \iffieldundef{subtitle}%
+         {}%
+         {\subtitlepunct\printfield[default]{subtitle}}}}%
+}
+
+% スライド用の年表示 (updateyear 優先、なければ year)
+\newbibmacro*{sist:slide:year}{%
+  \iffieldundef{updateyear}%
+    {\printfield{year}}%
+    {\printfield{updateyear}}%
+}
+
+% スライド用の規格番号表示 (number:year、ただし番号内に既に年を含んでいれば省略)
+\newbibmacro*{sist:slide:stdnum}{%
+  \iffieldundef{number}%
+    {}%
+    {\printfield{number}%
+     \iffieldundef{year}%
+       {}%
+       {\savefield{number}{\sist@stdnum}%
+        \savefield{year}{\sist@stdyr}%
+        \sist@ifcontains{\sist@stdnum}{\sist@stdyr}%
+          {}%
+          {\setunit{}\printtext{:}\printfield{year}}}}%
+}
+
+% スライド用の簡易1行書誌出力 (末尾一覧・\footcite・\fullcite で共通利用)
+\newbibmacro*{sist:slide:print}{%
+  \sist@detectentrylang
+  \gdef\sist@currnamewestern{0}%
+  \gdef\sist@prevnamewestern{0}%
+  \gdef\sist@listwestern{0}%
+  \ifentrytype{standard}%
+    {\ifnameundef{author}{}{\usebibmacro{author}\setunit{\addcolon\space}}%
+     \usebibmacro{sist:slide:stdnum}%
+     \setunit{\addperiod\space}%
+     \usebibmacro{sist:slide:title}}%
+    {\ifentrytype{article}%
+       {\usebibmacro{author}%
+        \setunit{\addcolon\space}%
+        \usebibmacro{sist:slide:title}%
+        \setunit{\addcomma\space}%
+        \printfield{journaltitle}%
+        \iffieldundef{year}{}{\printtext{,\space}\printfield{year}}}%
+       {\ifentrytype{book}%
+          {\ifnameundef{author}%
+             {\usebibmacro{editor}}%
+             {\usebibmacro{author}}%
+           \setunit{\addcolon\space}%
+           \usebibmacro{sist:slide:title}%
+           \setunit{\addcomma\space}%
+           \iflistundef{publisher}%
+             {\printlist{organization}}%
+             {\printlist{publisher}}%
+           \setunit{\addcomma\space}%
+           \printfield{year}}%
+          {\ifentrytype{incollection}%
+             {\usebibmacro{author}%
+              \setunit{\addcolon\space}%
+              \usebibmacro{sist:slide:title}%
+              \setunit{\addcomma\space}%
+              \printfield{booktitle}%
+              \setunit{\addcomma\space}%
+              \printfield{year}}%
+             {\ifboolexpr{ test {\ifentrytype{inproceedings}} or test {\ifentrytype{proceedings}} }%
+                {\ifnameundef{author}%
+                   {\ifnameundef{editor}{}{\usebibmacro{editor}}}%
+                   {\usebibmacro{author}}%
+                 \setunit{\addcolon\space}%
+                 \usebibmacro{sist:slide:title}%
+                 \setunit{\addcomma\space}%
+                 \iffieldundef{booktitle}%
+                   {\iffieldundef{eventtitle}%
+                      {\printfield{journaltitle}}%
+                      {\printfield{eventtitle}}}%
+                   {\printfield{booktitle}}%
+                 \setunit{\addcomma\space}%
+                 \printfield{year}}%
+                {\ifentrytype{report}%
+                   {\usebibmacro{author}%
+                    \setunit{\addcolon\space}%
+                    \usebibmacro{sist:slide:title}%
+                    \setunit{\addcomma\space}%
+                    \iflistundef{publisher}%
+                      {\printlist{institution}}%
+                      {\printlist{publisher}}%
+                    \setunit{\addcomma\space}%
+                    \printfield{year}}%
+                   {\ifentrytype{thesis}%
+                      {\usebibmacro{author}%
+                       \setunit{\addcolon\space}%
+                       \usebibmacro{sist:slide:title}%
+                       \setunit{\addcomma\space}%
+                       \printlist{institution}%
+                       \setunit{\addcomma\space}%
+                       \printfield{year}}%
+                      {\ifentrytype{unpublished}%
+                         {\usebibmacro{author}%
+                          \setunit{\addcolon\space}%
+                          \usebibmacro{sist:slide:title}%
+                          \setunit{\addcomma\space}%
+                          \iflistundef{publisher}%
+                            {\iflistundef{organization}%
+                               {\iffieldundef{eprinttype}{}{\printfield{eprinttype}}}%
+                               {\printlist{organization}}}%
+                            {\printlist{publisher}}%
+                          \setunit{\addcomma\space}%
+                          \printfield{year}}%
+                         {\ifentrytype{patent}%
+                            {\ifnameundef{holder}%
+                               {\ifnameundef{author}{}{\usebibmacro{author}}}%
+                               {\printnames{holder}\clearname{holder}}%
+                             \setunit{\addcolon\space}%
+                             \usebibmacro{sist:slide:title}%
+                             \setunit{\addcomma\space}%
+                             \printfield{number}%
+                             \setunit{\addcomma\space}%
+                             \printfield{year}}%
+                            {\ifentrytype{online}%
+                               {\togglefalse{sist@printednote}%
+                                \ifnameundef{author}%
+                                  {\ifnameundef{editor}%
+                                     {\iflistundef{organization}%
+                                        {}%
+                                        {\printlist{organization}\toggletrue{sist@printednote}}}%
+                                     {\usebibmacro{editor}}}%
+                                  {\usebibmacro{author}}%
+                                \setunit{\addcolon\space}%
+                                \usebibmacro{sist:slide:title}%
+                                \iftoggle{sist@printednote}%
+                                  {}%
+                                  {\setunit{\addcomma\space}%
+                                   \iflistundef{organization}%
+                                     {\iflistundef{publisher}%
+                                        {\printfield{booktitle}}%
+                                        {\printlist{publisher}}}%
+                                     {\printlist{organization}}}%
+                                \setunit{\addcomma\space}%
+                                \usebibmacro{sist:slide:year}}%
+                               {\ifentrytype{letter}%
+                                  {\usebibmacro{author}%
+                                   \setunit{\addcolon\space}%
+                                   \usebibmacro{sist:slide:title}%
+                                   \setunit{\addcomma\space}%
+                                   \iflistundef{organization}%
+                                     {\printfield{booktitle}}%
+                                     {\printlist{organization}}%
+                                   \setunit{\addcomma\space}%
+                                   \usebibmacro{sist:slide:year}}%
+                                  {\ifboolexpr{ test {\ifentrytype{dataset}} or test {\ifentrytype{software}} }%
+                                     {\ifnameundef{author}%
+                                        {\ifnameundef{editor}{}{\usebibmacro{editor}}}%
+                                        {\usebibmacro{author}}%
+                                      \setunit{\addcolon\space}%
+                                      \usebibmacro{sist:slide:title}%
+                                      \setunit{\addcomma\space}%
+                                      \printfield{version}%
+                                      \setunit{\addcomma\space}%
+                                      \iflistundef{publisher}%
+                                        {\printlist{organization}}%
+                                        {\printlist{publisher}}%
+                                      \setunit{\addcomma\space}%
+                                      \usebibmacro{sist:slide:year}}%
+                                     {\ifentrytype{legislation}%
+                                        {\usebibmacro{sist:slide:title}%
+                                         \setunit{\addcomma\space}%
+                                         \printfield{number}%
+                                         \setunit{\addcomma\space}%
+                                         \printlist{organization}%
+                                         \setunit{\addcomma\space}%
+                                         \printfield{year}}%
+                                        {\ifentrytype{video}%
+                                           {\ifnameundef{author}%
+                                              {\ifnameundef{namea}%
+                                                 {\ifnameundef{editor}{}{\usebibmacro{editor}}}%
+                                                 {\printnames{namea}}}%
+                                              {\usebibmacro{author}}%
+                                            \setunit{\addcolon\space}%
+                                            \usebibmacro{sist:slide:title}%
+                                            \setunit{\addcomma\space}%
+                                            \iflistundef{publisher}%
+                                              {\printlist{organization}}%
+                                              {\printlist{publisher}}%
+                                            \setunit{\addcomma\space}%
+                                            \printfield{year}}%
+                                           {\ifnameundef{author}%
+                                              {\ifnameundef{editor}{}{\usebibmacro{editor}}}%
+                                              {\usebibmacro{author}}%
+                                            \setunit{\addcolon\space}%
+                                            \usebibmacro{sist:slide:title}%
+                                            \setunit{\addcomma\space}%
+                                            \printfield{howpublished}%
+                                            \setunit{\addcomma\space}%
+                                            \iflistundef{publisher}%
+                                              {\printlist{organization}}%
+                                              {\printlist{publisher}}%
+                                            \setunit{\addcomma\space}%
+                                            \printfield{year}}}}}}}}}}}}}}}
+}
+
+% ------------------------------------------------------------------------------
+% 9. 資料種類別ドライバ定義 (SIST 02 5.1〜5.13 + BibLoom 全36タイプ対応)
 % ------------------------------------------------------------------------------
 
 % 5.1 雑誌 (5.1.1 通常, 5.1.2 特集記事, 5.9 投稿中・早期公開)
 \DeclareBibliographyDriver{article}{%
   \usebibmacro{bibindex}%
   \usebibmacro{begentry}%
-  \usebibmacro{author}%
-  \setunit{\labelnamepunct}\newblock
-  \usebibmacro{title}%
-  \setunit{\addperiod\space}\newblock
-  \usebibmacro{journal+issuetitle}%
-  \iffieldundef{pages}
-    {\printfield{eid}}
-    {\printfield{pages}}%
-  \setunit*{\addcomma\space}%
-  \printfield{doi}%
-  \setunit*{\addcomma\space}%
-  \printfield{issn}%
-  \iffieldundef{pubstate}
-    {}
-    {\ifboolexpr{
-       test {\iffieldequalstr{pubstate}{prepublished}} or
-       test {\iffieldequalstr{pubstate}{Advance Publication}} or
-       test {\iffieldequalstr{pubstate}{早期公開}}
-     }
+  \iftoggle{sist@slide}
+    {\usebibmacro{sist:slide:print}}
+    {\usebibmacro{author}%
+     \setunit{\labelnamepunct}\newblock
+     \usebibmacro{title}%
+     \setunit{\addperiod\space}\newblock
+     \usebibmacro{journal+issuetitle}%
+     \iffieldundef{pages}
+       {\printfield{eid}}
+       {\printfield{pages}}%
+     \setunit*{\addcomma\space}%
+     \printfield{doi}%
+     \setunit*{\addcomma\space}%
+     \printfield{issn}%
+     \iffieldundef{pubstate}
        {}
-       {\setunit{\addperiod\space}\newblock
-        \usebibmacro{sist:pubstate}}}%
-  \usebibmacro{sist:noteelements}%
+       {\ifboolexpr{
+          test {\iffieldequalstr{pubstate}{prepublished}} or
+          test {\iffieldequalstr{pubstate}{Advance Publication}} or
+          test {\iffieldequalstr{pubstate}{早期公開}}
+        }
+          {}
+          {\setunit{\addperiod\space}\newblock
+           \usebibmacro{sist:pubstate}}}%
+     \usebibmacro{sist:noteelements}}%
   \usebibmacro{finentry}}
 
 % 5.2.1 図書１冊 (著者/編者, 訳者, 版表示, 出版地, 出版者, 出版年, 総ページ/冊数, シリーズ, ISBN)
 \DeclareBibliographyDriver{book}{%
   \usebibmacro{bibindex}%
   \usebibmacro{begentry}%
-  \ifnameundef{author}
-    {\usebibmacro{editor}}
-    {\usebibmacro{author}}%
-  \setunit{\labelnamepunct}\newblock
-  \usebibmacro{title}%
-  \setunit{\addperiod\space}\newblock
-  \usebibmacro{translator}%
-  \setunit{\addperiod\space}\newblock
-  \printfield{edition}%
-  \setunit*{\addcomma\space}%
-  \usebibmacro{publisher+location+date}%
-  \setunit*{\addcomma\space}%
-  \usebibmacro{sist:pagetotal+volumes}%
-  \setunit*{\addcomma\space}%
-  \usebibmacro{series+number}%
-  \setunit*{\addcomma\space}%
-  \printfield{isbn}%
-  \setunit*{\addcomma\space}%
-  \printfield{doi}%
-  \usebibmacro{sist:noteelements}%
+  \iftoggle{sist@slide}
+    {\usebibmacro{sist:slide:print}}
+    {\ifnameundef{author}
+       {\usebibmacro{editor}}
+       {\usebibmacro{author}}%
+     \setunit{\labelnamepunct}\newblock
+     \usebibmacro{title}%
+     \setunit{\addperiod\space}\newblock
+     \usebibmacro{translator}%
+     \setunit{\addperiod\space}\newblock
+     \printfield{edition}%
+     \setunit*{\addcomma\space}%
+     \usebibmacro{publisher+location+date}%
+     \setunit*{\addcomma\space}%
+     \usebibmacro{sist:pagetotal+volumes}%
+     \setunit*{\addcomma\space}%
+     \usebibmacro{series+number}%
+     \setunit*{\addcomma\space}%
+     \printfield{isbn}%
+     \setunit*{\addcomma\space}%
+     \printfield{doi}%
+     \usebibmacro{sist:noteelements}}%
   \usebibmacro{finentry}}
 
 % 5.2.2 図書の１章・一部 / 5.2.3 論文集の１論文
 \DeclareBibliographyDriver{incollection}{%
   \usebibmacro{bibindex}%
   \usebibmacro{begentry}%
-  \usebibmacro{author}%
-  \setunit{\labelnamepunct}\newblock
-  \usebibmacro{title}%
-  \setunit{\addperiod\space}\newblock
-  \usebibmacro{sist:booktitle}%
-  \setunit{\addperiod\space}%
-  \usebibmacro{editor}%
-  \setunit{\addperiod\space}\newblock
-  \usebibmacro{translator}%
-  \setunit{\addperiod\space}\newblock
-  \printfield{edition}%
-  \setunit*{\addcomma\space}%
-  \usebibmacro{publisher+location+date}%
-  \setunit*{\addcomma\space}%
-  \printfield{pages}%
-  \setunit*{\addcomma\space}%
-  \usebibmacro{series+number}%
-  \setunit*{\addcomma\space}%
-  \printfield{isbn}%
-  \setunit*{\addcomma\space}%
-  \printfield{doi}%
-  \usebibmacro{sist:noteelements}%
-  \usebibmacro{finentry}}
-
-% 5.5.1 会議報告全体
-\DeclareBibliographyDriver{proceedings}{%
-  \usebibmacro{bibindex}%
-  \usebibmacro{begentry}%
-  \ifnameundef{author}{}{\usebibmacro{author}\setunit{\labelnamepunct}\newblock}%
-  \usebibmacro{title}%
-  \setunit{\addperiod\space}\newblock
-  \usebibmacro{editor}%
-  \setunit{\addperiod\space}\newblock
-  \usebibmacro{event+venue+date}%
-  \setunit{\addperiod\space}\newblock
-  \usebibmacro{publisher+location+date}%
-  \setunit*{\addcomma\space}%
-  \usebibmacro{sist:pagetotal+volumes}%
-  \setunit*{\addcomma\space}%
-  \usebibmacro{series+number}%
-  \setunit*{\addcomma\space}%
-  \printfield{isbn}%
-  \setunit*{\addcomma\space}%
-  \printfield{doi}%
-  \usebibmacro{sist:noteelements}%
-  \usebibmacro{finentry}}
-
-% 5.5.2 / 5.5.3 会議報告・予稿集・要旨集の１論文 (雑誌掲載予稿 4.2.4(3) 対応含む)
-\DeclareBibliographyDriver{inproceedings}{%
-  \usebibmacro{bibindex}%
-  \usebibmacro{begentry}%
-  \usebibmacro{author}%
-  \setunit{\labelnamepunct}\newblock
-  \usebibmacro{title}%
-  \setunit{\addperiod\space}\newblock
-  \iffieldundef{booktitle}
-    {\printfield{eventtitle}}
-    {\usebibmacro{sist:booktitle}}%
-  \setunit{\addperiod\space}%
-  \usebibmacro{editor}%
-  \setunit{\addperiod\space}\newblock
-  \usebibmacro{event+venue+date}%
-  \setunit{\addperiod\space}\newblock
-  \iffieldundef{journaltitle}
-    {\usebibmacro{publisher+location+date}%
+  \iftoggle{sist@slide}
+    {\usebibmacro{sist:slide:print}}
+    {\usebibmacro{author}%
+     \setunit{\labelnamepunct}\newblock
+     \usebibmacro{title}%
+     \setunit{\addperiod\space}\newblock
+     \usebibmacro{sist:booktitle}%
+     \setunit{\addperiod\space}%
+     \usebibmacro{editor}%
+     \setunit{\addperiod\space}\newblock
+     \usebibmacro{translator}%
+     \setunit{\addperiod\space}\newblock
+     \printfield{edition}%
+     \setunit*{\addcomma\space}%
+     \usebibmacro{publisher+location+date}%
      \setunit*{\addcomma\space}%
      \printfield{pages}%
      \setunit*{\addcomma\space}%
@@ -1029,333 +1235,413 @@
      \setunit*{\addcomma\space}%
      \printfield{isbn}%
      \setunit*{\addcomma\space}%
-     \printfield{doi}}
-    {\usebibmacro{journal+issuetitle}%
-     \printfield{pages}%
+     \printfield{doi}%
+     \usebibmacro{sist:noteelements}}%
+  \usebibmacro{finentry}}
+
+% 5.5.1 会議報告全体
+\DeclareBibliographyDriver{proceedings}{%
+  \usebibmacro{bibindex}%
+  \usebibmacro{begentry}%
+  \iftoggle{sist@slide}
+    {\usebibmacro{sist:slide:print}}
+    {\ifnameundef{author}{}{\usebibmacro{author}\setunit{\labelnamepunct}\newblock}%
+     \usebibmacro{title}%
+     \setunit{\addperiod\space}\newblock
+     \usebibmacro{editor}%
+     \setunit{\addperiod\space}\newblock
+     \usebibmacro{event+venue+date}%
+     \setunit{\addperiod\space}\newblock
+     \usebibmacro{publisher+location+date}%
      \setunit*{\addcomma\space}%
-     \printfield{doi}}%
-  \usebibmacro{sist:noteelements}%
+     \usebibmacro{sist:pagetotal+volumes}%
+     \setunit*{\addcomma\space}%
+     \usebibmacro{series+number}%
+     \setunit*{\addcomma\space}%
+     \printfield{isbn}%
+     \setunit*{\addcomma\space}%
+     \printfield{doi}%
+     \usebibmacro{sist:noteelements}}%
+  \usebibmacro{finentry}}
+
+% 5.5.2 / 5.5.3 会議報告・予稿集・要旨集の１論文 (雑誌掲載予稿 4.2.4(3) 対応含む)
+\DeclareBibliographyDriver{inproceedings}{%
+  \usebibmacro{bibindex}%
+  \usebibmacro{begentry}%
+  \iftoggle{sist@slide}
+    {\usebibmacro{sist:slide:print}}
+    {\usebibmacro{author}%
+     \setunit{\labelnamepunct}\newblock
+     \usebibmacro{title}%
+     \setunit{\addperiod\space}\newblock
+     \iffieldundef{booktitle}
+       {\printfield{eventtitle}}
+       {\usebibmacro{sist:booktitle}}%
+     \setunit{\addperiod\space}%
+     \usebibmacro{editor}%
+     \setunit{\addperiod\space}\newblock
+     \usebibmacro{event+venue+date}%
+     \setunit{\addperiod\space}\newblock
+     \iffieldundef{journaltitle}
+       {\usebibmacro{publisher+location+date}%
+        \setunit*{\addcomma\space}%
+        \printfield{pages}%
+        \setunit*{\addcomma\space}%
+        \usebibmacro{series+number}%
+        \setunit*{\addcomma\space}%
+        \printfield{isbn}%
+        \setunit*{\addcomma\space}%
+        \printfield{doi}}
+       {\usebibmacro{journal+issuetitle}%
+        \printfield{pages}%
+        \setunit*{\addcomma\space}%
+        \printfield{doi}}%
+     \usebibmacro{sist:noteelements}}%
   \usebibmacro{finentry}}
 
 % 5.3 レポート (5.3.1 レポート１冊 / 5.3.2 レポート中の１論文: booktitle の有無で自動切替)
 \DeclareBibliographyDriver{report}{%
   \usebibmacro{bibindex}%
   \usebibmacro{begentry}%
-  \usebibmacro{author}%
-  \setunit{\labelnamepunct}\newblock
-  \iffieldundef{booktitle}
-    {\usebibmacro{title}%
-     \setunit{\addperiod\space}\newblock}
-    {\usebibmacro{sist:quotedtitle}%
-     \setunit{\addperiod\space}\newblock
-     \usebibmacro{sist:booktitle}%
-     \setunit{\addperiod\space}%
-     \usebibmacro{editor}%
-     \setunit{\addperiod\space}\newblock}%
-  \printlist{location}%
-  \setunit*{\addcomma\space}%
-  \iflistundef{publisher}
-    {\printlist{institution}}
-    {\printlist{publisher}}%
-  \setunit*{\addcomma\space}%
-  \usebibmacro{sist:date}%
-  \setunit*{\addcomma\space}%
-  \iffieldundef{number}
-    {\printfield{isrn}}
-    {\printfield{number}}%
-  \setunit*{\addcomma\space}%
-  \iffieldundef{booktitle}
-    {\usebibmacro{sist:pagetotal+volumes}}
-    {\printfield{pages}}%
-  \setunit*{\addcomma\space}%
-  \printfield{doi}%
-  \usebibmacro{sist:noteelements}%
+  \iftoggle{sist@slide}
+    {\usebibmacro{sist:slide:print}}
+    {\usebibmacro{author}%
+     \setunit{\labelnamepunct}\newblock
+     \iffieldundef{booktitle}
+       {\usebibmacro{title}%
+        \setunit{\addperiod\space}\newblock}
+       {\usebibmacro{sist:quotedtitle}%
+        \setunit{\addperiod\space}\newblock
+        \usebibmacro{sist:booktitle}%
+        \setunit{\addperiod\space}%
+        \usebibmacro{editor}%
+        \setunit{\addperiod\space}\newblock}%
+     \printlist{location}%
+     \setunit*{\addcomma\space}%
+     \iflistundef{publisher}
+       {\printlist{institution}}
+       {\printlist{publisher}}%
+     \setunit*{\addcomma\space}%
+     \usebibmacro{sist:date}%
+     \setunit*{\addcomma\space}%
+     \iffieldundef{number}
+       {\printfield{isrn}}
+       {\printfield{number}}%
+     \setunit*{\addcomma\space}%
+     \iffieldundef{booktitle}
+       {\usebibmacro{sist:pagetotal+volumes}}
+       {\printfield{pages}}%
+     \setunit*{\addcomma\space}%
+     \printfield{doi}%
+     \usebibmacro{sist:noteelements}}%
   \usebibmacro{finentry}}
 
 % 5.4 学位論文
 \DeclareBibliographyDriver{thesis}{%
   \usebibmacro{bibindex}%
   \usebibmacro{begentry}%
-  \usebibmacro{author}%
-  \setunit{\labelnamepunct}\newblock
-  \usebibmacro{title}%
-  \setunit{\addperiod\space}\newblock
-  \printlist{location}%
-  \setunit*{\addcomma\space}%
-  \printlist{institution}%
-  \setunit*{\addcomma\space}%
-  \usebibmacro{sist:date}%
-  \setunit*{\addcomma\space}%
-  \printfield{pagetotal}%
-  \setunit*{\addcomma\space}%
-  \printfield{type}%
-  \setunit*{\addcomma\space}%
-  \printfield{doi}%
-  \usebibmacro{sist:noteelements}%
+  \iftoggle{sist@slide}
+    {\usebibmacro{sist:slide:print}}
+    {\usebibmacro{author}%
+     \setunit{\labelnamepunct}\newblock
+     \usebibmacro{title}%
+     \setunit{\addperiod\space}\newblock
+     \printlist{location}%
+     \setunit*{\addcomma\space}%
+     \printlist{institution}%
+     \setunit*{\addcomma\space}%
+     \usebibmacro{sist:date}%
+     \setunit*{\addcomma\space}%
+     \printfield{pagetotal}%
+     \setunit*{\addcomma\space}%
+     \printfield{type}%
+     \setunit*{\addcomma\space}%
+     \printfield{doi}%
+     \usebibmacro{sist:noteelements}}%
   \usebibmacro{finentry}}
 
 % 5.6 プレプリント (および 5.9 例3: プレプリント公開中の投稿論文)
 \DeclareBibliographyDriver{unpublished}{%
   \usebibmacro{bibindex}%
   \usebibmacro{begentry}%
-  \usebibmacro{author}%
-  \setunit{\labelnamepunct}\newblock
-  \usebibmacro{title}%
-  \setunit{\addperiod\space}\newblock
-  \printlist{location}%
-  \setunit*{\addcomma\space}%
-  \iflistundef{publisher}
-    {\iflistundef{organization}
-       {\iffieldundef{eprinttype}{}{\printfield{eprinttype}}}
-       {\printlist{organization}}}
-    {\printlist{publisher}}%
-  \setunit*{\addcomma\space}%
-  \usebibmacro{sist:date}%
-  \setunit*{\addcomma\space}%
-  \iffieldundef{number}
-    {\printfield{eprint}}
-    {\printfield{number}}%
-  \setunit*{\addcomma\space}%
-  \printfield{pagetotal}%
-  \setunit*{\addcomma\space}%
-  \printfield{doi}%
-  \iffieldundef{pubstate}
-    {}
-    {\setunit{\addperiod\space}\newblock
-     \usebibmacro{sist:pubstate}}%
-  \usebibmacro{sist:noteelements}%
+  \iftoggle{sist@slide}
+    {\usebibmacro{sist:slide:print}}
+    {\usebibmacro{author}%
+     \setunit{\labelnamepunct}\newblock
+     \usebibmacro{title}%
+     \setunit{\addperiod\space}\newblock
+     \printlist{location}%
+     \setunit*{\addcomma\space}%
+     \iflistundef{publisher}
+       {\iflistundef{organization}
+          {\iffieldundef{eprinttype}{}{\printfield{eprinttype}}}
+          {\printlist{organization}}}
+       {\printlist{publisher}}%
+     \setunit*{\addcomma\space}%
+     \usebibmacro{sist:date}%
+     \setunit*{\addcomma\space}%
+     \iffieldundef{number}
+       {\printfield{eprint}}
+       {\printfield{number}}%
+     \setunit*{\addcomma\space}%
+     \printfield{pagetotal}%
+     \setunit*{\addcomma\space}%
+     \printfield{doi}%
+     \iffieldundef{pubstate}
+       {}
+       {\setunit{\addperiod\space}\newblock
+        \usebibmacro{sist:pubstate}}%
+     \usebibmacro{sist:noteelements}}%
   \usebibmacro{finentry}}
 
 % 5.7 特許文献 (特許出願人 holder. 発明者 author. 発明の名称. 特許番号. 発行日付.)
 \DeclareBibliographyDriver{patent}{%
   \usebibmacro{bibindex}%
   \usebibmacro{begentry}%
-  \ifnameundef{holder}
-    {}
-    {\printnames{holder}\clearname{holder}\setunit{\labelnamepunct}\newblock}%
-  \ifnameundef{author}
-    {}
-    {\usebibmacro{author}\setunit{\labelnamepunct}\newblock}%
-  \usebibmacro{title}%
-  \setunit{\addperiod\space}\newblock
-  \iffieldundef{type}
-    {}
-    {\printfield{type}\setunit{\addspace}}%
-  \printfield{number}%
-  \setunit{\addperiod\space}\newblock
-  \usebibmacro{sist:date}%
-  \iffieldundef{pubstate}
-    {}
-    {\setunit{\addperiod\space}\newblock
-     \usebibmacro{sist:pubstate}}%
-  \usebibmacro{sist:noteelements}%
+  \iftoggle{sist@slide}
+    {\usebibmacro{sist:slide:print}}
+    {\ifnameundef{holder}
+       {}
+       {\printnames{holder}\clearname{holder}\setunit{\labelnamepunct}\newblock}%
+     \ifnameundef{author}
+       {}
+       {\usebibmacro{author}\setunit{\labelnamepunct}\newblock}%
+     \usebibmacro{title}%
+     \setunit{\addperiod\space}\newblock
+     \iffieldundef{type}
+       {}
+       {\printfield{type}\setunit{\addspace}}%
+     \printfield{number}%
+     \setunit{\addperiod\space}\newblock
+     \usebibmacro{sist:date}%
+     \iffieldundef{pubstate}
+       {}
+       {\setunit{\addperiod\space}\newblock
+        \usebibmacro{sist:pubstate}}%
+     \usebibmacro{sist:noteelements}}%
   \usebibmacro{finentry}}
 
 % 5.8 規格文書 (規格番号：制定年. 規格標題. 出版者.)
 \DeclareBibliographyDriver{standard}{%
   \usebibmacro{bibindex}%
   \usebibmacro{begentry}%
-  \ifnameundef{author}
-    {}
-    {\usebibmacro{author}\setunit{\labelnamepunct}\newblock}%
-  \iffieldundef{number}
-    {}
-    {\printfield{number}%
-     \iffieldundef{year}
+  \iftoggle{sist@slide}
+    {\usebibmacro{sist:slide:print}}
+    {\ifnameundef{author}
        {}
-       {\savefield{number}{\sist@stdnum}%
-        \savefield{year}{\sist@stdyr}%
-        \sist@ifcontains{\sist@stdnum}{\sist@stdyr}
+       {\usebibmacro{author}\setunit{\labelnamepunct}\newblock}%
+     \iffieldundef{number}
+       {}
+       {\printfield{number}%
+        \iffieldundef{year}
           {}
-          {\setunit{}\printtext{:}\printfield{year}}}%
-     \setunit{\addperiod\space}\newblock}%
-  \usebibmacro{title}%
-  \setunit{\addperiod\space}\newblock
-  \iflistundef{publisher}
-    {\printlist{organization}}
-    {\printlist{publisher}}%
-  \usebibmacro{sist:noteelements}%
+          {\savefield{number}{\sist@stdnum}%
+           \savefield{year}{\sist@stdyr}%
+           \sist@ifcontains{\sist@stdnum}{\sist@stdyr}
+             {}
+             {\setunit{}\printtext{:}\printfield{year}}}%
+        \setunit{\addperiod\space}\newblock}%
+     \usebibmacro{title}%
+     \setunit{\addperiod\space}\newblock
+     \iflistundef{publisher}
+       {\printlist{organization}}
+       {\printlist{publisher}}%
+     \usebibmacro{sist:noteelements}}%
   \usebibmacro{finentry}}
 
 % 5.10 ウェブサイト, ウェブページ, ブログ
 \DeclareBibliographyDriver{online}{%
   \usebibmacro{bibindex}%
   \usebibmacro{begentry}%
-  \ifnameundef{author}
-    {\ifnameundef{editor}{}{\usebibmacro{editor}}}
-    {\usebibmacro{author}}%
-  \setunit{\labelnamepunct}\newblock
-  \usebibmacro{title}%
-  \setunit{\addperiod\space}\newblock
-  \iflistundef{organization}
-    {\iflistundef{publisher}
-       {\usebibmacro{sist:booktitle}}
-       {\printlist{publisher}}}
-    {\printlist{organization}}%
-  \setunit{\addperiod\space}\newblock
-  \usebibmacro{sist:updatedate}%
-  \setunit*{\addcomma\space}%
-  \printfield{doi}%
-  \usebibmacro{sist:noteelements}%
+  \iftoggle{sist@slide}
+    {\usebibmacro{sist:slide:print}}
+    {\ifnameundef{author}
+       {\ifnameundef{editor}{}{\usebibmacro{editor}}}
+       {\usebibmacro{author}}%
+     \setunit{\labelnamepunct}\newblock
+     \usebibmacro{title}%
+     \setunit{\addperiod\space}\newblock
+     \iflistundef{organization}
+       {\iflistundef{publisher}
+          {\usebibmacro{sist:booktitle}}
+          {\printlist{publisher}}}
+       {\printlist{organization}}%
+     \setunit{\addperiod\space}\newblock
+     \usebibmacro{sist:updatedate}%
+     \setunit*{\addcomma\space}%
+     \printfield{doi}%
+     \usebibmacro{sist:noteelements}}%
   \usebibmacro{finentry}}
 
 % 5.11 メーリングリスト, 電子掲示板
 \DeclareBibliographyDriver{letter}{%
   \usebibmacro{bibindex}%
   \usebibmacro{begentry}%
-  \usebibmacro{author}%
-  \setunit{\labelnamepunct}\newblock
-  \usebibmacro{sist:quotedtitle}%
-  \setunit{\addperiod\space}\newblock
-  \iflistundef{organization}
-    {\usebibmacro{sist:booktitle}}
-    {\printlist{organization}}%
-  \setunit{\addperiod\space}\newblock
-  \usebibmacro{sist:updatedate}%
-  \usebibmacro{sist:noteelements}%
+  \iftoggle{sist@slide}
+    {\usebibmacro{sist:slide:print}}
+    {\usebibmacro{author}%
+     \setunit{\labelnamepunct}\newblock
+     \usebibmacro{sist:quotedtitle}%
+     \setunit{\addperiod\space}\newblock
+     \iflistundef{organization}
+       {\usebibmacro{sist:booktitle}}
+       {\printlist{organization}}%
+     \setunit{\addperiod\space}\newblock
+     \usebibmacro{sist:updatedate}%
+     \usebibmacro{sist:noteelements}}%
   \usebibmacro{finentry}}
 
 % 5.12 データベース (5.12.1 全体 / 5.12.2 一部: booktitle/maintitle 有無で切替)
 \DeclareBibliographyDriver{dataset}{%
   \usebibmacro{bibindex}%
   \usebibmacro{begentry}%
-  \ifnameundef{author}
-    {\ifnameundef{editor}{}{\usebibmacro{editor}}}
-    {\usebibmacro{author}}%
-  \setunit{\labelnamepunct}\newblock
-  \ifboolexpr{
-    not test {\iffieldundef{booktitle}} or
-    not test {\iffieldundef{maintitle}}
-  }
-    {\usebibmacro{sist:quotedtitle}%
-     \setunit{\addperiod\space}\newblock
-     \iffieldundef{booktitle}
-       {\printfield{maintitle}}
-       {\usebibmacro{sist:booktitle}}}
-    {\usebibmacro{title}}%
-  \setunit{\addperiod\space}\newblock
-  \printfield{version}%
-  \setunit*{\addcomma\space}%
-  \printlist{location}%
-  \setunit*{\addcomma\space}%
-  \iflistundef{publisher}
-    {\printlist{organization}}
-    {\printlist{publisher}}%
-  \setunit*{\addcomma\space}%
-  \iffieldundef{updateyear}
-    {\usebibmacro{sist:date}}
-    {\ifboolexpr{
-       not test {\iffieldundef{year}} and not test {\iffieldsequal{year}{updateyear}}
+  \iftoggle{sist@slide}
+    {\usebibmacro{sist:slide:print}}
+    {\ifnameundef{author}
+       {\ifnameundef{editor}{}{\usebibmacro{editor}}}
+       {\usebibmacro{author}}%
+     \setunit{\labelnamepunct}\newblock
+     \ifboolexpr{
+       not test {\iffieldundef{booktitle}} or
+       not test {\iffieldundef{maintitle}}
      }
-       {\usebibmacro{sist:date}\setunit*{\addcomma\space}\usebibmacro{sist:updatedate}}
-       {\usebibmacro{sist:updatedate}}}%
-  \setunit*{\addcomma\space}%
-  \printfield{doi}%
-  \usebibmacro{sist:noteelements}%
+       {\usebibmacro{sist:quotedtitle}%
+        \setunit{\addperiod\space}\newblock
+        \iffieldundef{booktitle}
+          {\printfield{maintitle}}
+          {\usebibmacro{sist:booktitle}}}
+       {\usebibmacro{title}}%
+     \setunit{\addperiod\space}\newblock
+     \printfield{version}%
+     \setunit*{\addcomma\space}%
+     \printlist{location}%
+     \setunit*{\addcomma\space}%
+     \iflistundef{publisher}
+       {\printlist{organization}}
+       {\printlist{publisher}}%
+     \setunit*{\addcomma\space}%
+     \iffieldundef{updateyear}
+       {\usebibmacro{sist:date}}
+       {\ifboolexpr{
+          not test {\iffieldundef{year}} and not test {\iffieldsequal{year}{updateyear}}
+        }
+          {\usebibmacro{sist:date}\setunit*{\addcomma\space}\usebibmacro{sist:updatedate}}
+          {\usebibmacro{sist:updatedate}}}%
+     \setunit*{\addcomma\space}%
+     \printfield{doi}%
+     \usebibmacro{sist:noteelements}}%
   \usebibmacro{finentry}}
 
 % 5.13 コンピュータプログラム・ソースコード
 \DeclareBibliographyDriver{software}{%
   \usebibmacro{bibindex}%
   \usebibmacro{begentry}%
-  \ifnameundef{author}
-    {\ifnameundef{editor}{}{\usebibmacro{editor}}}
-    {\usebibmacro{author}}%
-  \setunit{\labelnamepunct}\newblock
-  \ifboolexpr{
-    not test {\iffieldundef{booktitle}} or
-    not test {\iffieldundef{maintitle}}
-  }
-    {\usebibmacro{sist:quotedtitle}%
-     \setunit{\addperiod\space}\newblock
-     \iffieldundef{booktitle}
-       {\printfield{maintitle}}
-       {\usebibmacro{sist:booktitle}}}
-    {\usebibmacro{title}}%
-  \setunit{\addperiod\space}\newblock
-  \iffieldundef{version}
-    {\printfield{commit}}
-    {\printfield{version}%
-     \iffieldundef{commit}
-       {}
-       {\setunit{\addspace}\printtext[parens]{\printfield{commit}}}}%
-  \setunit*{\addcomma\space}%
-  \printlist{location}%
-  \setunit*{\addcomma\space}%
-  \iflistundef{publisher}
-    {\printlist{organization}}
-    {\printlist{publisher}}%
-  \setunit*{\addcomma\space}%
-  \iffieldundef{updateyear}
-    {\usebibmacro{sist:date}}
-    {\ifboolexpr{
-       not test {\iffieldundef{year}} and not test {\iffieldsequal{year}{updateyear}}
+  \iftoggle{sist@slide}
+    {\usebibmacro{sist:slide:print}}
+    {\ifnameundef{author}
+       {\ifnameundef{editor}{}{\usebibmacro{editor}}}
+       {\usebibmacro{author}}%
+     \setunit{\labelnamepunct}\newblock
+     \ifboolexpr{
+       not test {\iffieldundef{booktitle}} or
+       not test {\iffieldundef{maintitle}}
      }
-       {\usebibmacro{sist:date}\setunit*{\addcomma\space}\usebibmacro{sist:updatedate}}
-       {\usebibmacro{sist:updatedate}}}%
-  \setunit*{\addcomma\space}%
-  \printfield{doi}%
-  \usebibmacro{sist:noteelements}%
+       {\usebibmacro{sist:quotedtitle}%
+        \setunit{\addperiod\space}\newblock
+        \iffieldundef{booktitle}
+          {\printfield{maintitle}}
+          {\usebibmacro{sist:booktitle}}}
+       {\usebibmacro{title}}%
+     \setunit{\addperiod\space}\newblock
+     \iffieldundef{version}
+       {\printfield{commit}}
+       {\printfield{version}%
+        \iffieldundef{commit}
+          {}
+          {\setunit{\addspace}\printtext[parens]{\printfield{commit}}}}%
+     \setunit*{\addcomma\space}%
+     \printlist{location}%
+     \setunit*{\addcomma\space}%
+     \iflistundef{publisher}
+       {\printlist{organization}}
+       {\printlist{publisher}}%
+     \setunit*{\addcomma\space}%
+     \iffieldundef{updateyear}
+       {\usebibmacro{sist:date}}
+       {\ifboolexpr{
+          not test {\iffieldundef{year}} and not test {\iffieldsequal{year}{updateyear}}
+        }
+          {\usebibmacro{sist:date}\setunit*{\addcomma\space}\usebibmacro{sist:updatedate}}
+          {\usebibmacro{sist:updatedate}}}%
+     \setunit*{\addcomma\space}%
+     \printfield{doi}%
+     \usebibmacro{sist:noteelements}}%
   \usebibmacro{finentry}}
 
 % 法令・判例
 \DeclareBibliographyDriver{legislation}{%
   \usebibmacro{bibindex}%
   \usebibmacro{begentry}%
-  \usebibmacro{title}%
-  \setunit{\addperiod\space}\newblock
-  \printfield{number}%
-  \setunit*{\addcomma\space}%
-  \printlist{organization}%
-  \setunit*{\addcomma\space}%
-  \usebibmacro{sist:date}%
-  \usebibmacro{sist:noteelements}%
+  \iftoggle{sist@slide}
+    {\usebibmacro{sist:slide:print}}
+    {\usebibmacro{title}%
+     \setunit{\addperiod\space}\newblock
+     \printfield{number}%
+     \setunit*{\addcomma\space}%
+     \printlist{organization}%
+     \setunit*{\addcomma\space}%
+     \usebibmacro{sist:date}%
+     \usebibmacro{sist:noteelements}}%
   \usebibmacro{finentry}}
 
 % 映像資料 (video / movie: namea フォールバック対応)
 \DeclareBibliographyDriver{video}{%
   \usebibmacro{bibindex}%
   \usebibmacro{begentry}%
-  \ifnameundef{author}
-    {\ifnameundef{namea}
-       {\ifnameundef{editor}
-          {}
-          {\usebibmacro{editor}}}
-       {\printnames{namea}}}
-    {\usebibmacro{author}}%
-  \setunit{\labelnamepunct}\newblock
-  \usebibmacro{title}%
-  \setunit{\addperiod\space}\newblock
-  \iflistundef{publisher}
-    {\printlist{organization}}
-    {\printlist{publisher}}%
-  \setunit*{\addcomma\space}%
-  \usebibmacro{sist:date}%
-  \usebibmacro{sist:noteelements}%
+  \iftoggle{sist@slide}
+    {\usebibmacro{sist:slide:print}}
+    {\ifnameundef{author}
+       {\ifnameundef{namea}
+          {\ifnameundef{editor}
+             {}
+             {\usebibmacro{editor}}}
+          {\printnames{namea}}}
+       {\usebibmacro{author}}%
+     \setunit{\labelnamepunct}\newblock
+     \usebibmacro{title}%
+     \setunit{\addperiod\space}\newblock
+     \iflistundef{publisher}
+       {\printlist{organization}}
+       {\printlist{publisher}}%
+     \setunit*{\addcomma\space}%
+     \usebibmacro{sist:date}%
+     \usebibmacro{sist:noteelements}}%
   \usebibmacro{finentry}}
 
 % その他資料 (misc フォールバック)
 \DeclareBibliographyDriver{misc}{%
   \usebibmacro{bibindex}%
   \usebibmacro{begentry}%
-  \ifnameundef{author}
-    {\ifnameundef{editor}{}{\usebibmacro{editor}}}
-    {\usebibmacro{author}}%
-  \setunit{\labelnamepunct}\newblock
-  \usebibmacro{title}%
-  \setunit{\addperiod\space}\newblock
-  \printfield{howpublished}%
-  \setunit*{\addcomma\space}%
-  \iflistundef{publisher}
-    {\printlist{organization}}
-    {\printlist{publisher}}%
-  \setunit*{\addcomma\space}%
-  \usebibmacro{sist:date}%
-  \usebibmacro{sist:noteelements}%
+  \iftoggle{sist@slide}
+    {\usebibmacro{sist:slide:print}}
+    {\ifnameundef{author}
+       {\ifnameundef{editor}{}{\usebibmacro{editor}}}
+       {\usebibmacro{author}}%
+     \setunit{\labelnamepunct}\newblock
+     \usebibmacro{title}%
+     \setunit{\addperiod\space}\newblock
+     \printfield{howpublished}%
+     \setunit*{\addcomma\space}%
+     \iflistundef{publisher}
+       {\printlist{organization}}
+       {\printlist{publisher}}%
+     \setunit*{\addcomma\space}%
+     \usebibmacro{sist:date}%
+     \usebibmacro{sist:noteelements}}%
   \usebibmacro{finentry}}
 
 % ------------------------------------------------------------------------------
-% 9. データモデル全エントリタイプのエイリアスマッピング
+% 10. データモデル全エントリタイプのエイリアスマッピング
 % ------------------------------------------------------------------------------
 % [Aliases]
 \DeclareBibliographyAlias{conference}{inproceedings}
