@@ -58,11 +58,20 @@
        maxcitenames=2,
        mincitenames=1,
      }%
-     \ifcsdef{BiblatexSplitbibDefernumbersWarningOff}{\BiblatexSplitbibDefernumbersWarningOff}{}%
      \defbibenvironment{bibliography}
        {\begin{itemize}}
        {\end{itemize}}
        {\item}}
+    {}%
+}
+
+% \BiblatexSplitbibDefernumbersWarningOff は biblatex.sty 末尾で定義されるため、
+% スタイル読込時ではなく \AtEndPreamble で実行して番号なし分割文献の警告を抑止する
+\AtEndPreamble{%
+  \iftoggle{sist@slide}
+    {\ifcsdef{BiblatexSplitbibDefernumbersWarningOff}
+       {\BiblatexSplitbibDefernumbersWarningOff}
+       {}}
     {}%
 }
 
