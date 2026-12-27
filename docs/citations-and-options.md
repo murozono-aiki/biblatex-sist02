@@ -43,7 +43,7 @@
 - **末尾の文献一覧**: 番号 `[1]` を付けない箇条書き環境（`sist-slide` = `itemize`）
 - **簡潔な書誌項目**: 巻号・ページ・ISBN・出版地・入手先・参照日時・媒体表示を省略（Web ページや論文等を含め `shorttitle` ではなく `title` を使用）
 - **ハイパーリンク**: `hyperref` 読込時、`url` または `doi` があれば `title`（短縮引用ではラベル全体）にクリック可能なリンクを付与（`doi` は `https://doi.org/...`）
-- **学術／ビジネス／セミナー兼用**: モード内のサブ分岐は設けず、標準引用コマンドの使い分けで対応します（`\cite` で短縮引用、`\footcite[出典：][]{key}` でスライド下部の 1 行出典など）。
+- **学術／ビジネス／セミナー兼用**: モード内のサブ分岐は設けず、標準引用コマンドの使い分けで対応します（`\cite` / `\parencite` で本文中の短縮引用、`\autocite[出典：][]{key}` で番号なしのスライド下部出典、`\footcite` で番号付き脚注など）。
 
 ### 1.3 `urldatelabel=accessed | cited`（既定値: `accessed`）
 
@@ -133,9 +133,13 @@ Web（組織のみ）\cite{w3c_test}     % -> (W3C, 2024)
 文中組み込み\textcite{nishi2003}   % -> 西, 石原（2003）
 文中組み込み\textcite{fan2006}     % -> Fan et al. (2006)
 
-% スライド下部（脚注）: 簡易1行書誌
+% スライド下部（番号なし）: 本文中に番号を出さず下部へ簡易1行書誌を出力（脚注カウンタも進めない）
+\autocite[出典：][]{w3c_test}
+\autocite[出典：][]{sakamoto2005,smine2005}
+
+% スライド下部（番号付き）: 複数出典を本文と対応付ける場合
 学術脚注\footcite{nishi2003}
-ビジネス出典\footcite[出典：][]{sakamoto2005}
+ビジネス脚注\footcite[出典：][]{sakamoto2005}
 ```
 
 #### 末尾に「重要な文献のみ」を表示する方法（`featured` カテゴリと `[f]` オプション）
@@ -171,7 +175,7 @@ Web（組織のみ）\cite{w3c_test}     % -> (W3C, 2024)
 |---|---|---|---|---|
 | `\cite[pre][post]{key}[f]` | `\cites`, `\Cite`, `\Cites` | `superscript` 設定に従って `[1]` | 短縮引用（和文含むと `（…）`、欧文のみ `(…)`） | ○ |
 | `\parencite[pre][post]{key}[f]` | `\parencites`, `\Parencite` | `\cite` と同じ | `\cite` と同じ | ○ |
-| `\autocite[pre][post]{key}[f]` | `\autocites`, `\Autocite` | `\parencite` に委譲 | `\parencite` に委譲 | ○ |
+| `\autocite[pre][post]{key}[f]` | `\autocites`, `\Autocite` | `\parencite` に委譲（`[1]`） | **番号なし**でスライド下部（脚注領域）に簡易 1 行書誌を出力（カウンタ不変、`[出典：][]` 可） | ○ |
 | `\textcite[pre][post]{key}[f]` | `\textcites`, `\Textcite` | `著者名 [1]` | `著者（年）` / `著者 (年)`（規格は `番号:年`） | ○ |
 | `\footcite[pre][post]{key}[f]` | `\footcites`, `\Footcite` | 脚注内に `[1]` | 脚注内に簡易 1 行書誌（`[出典：][]` 可） | ○ |
 | `\footcitetext[pre][post]{key}[f]` | `\footcitetexts` | 脚注テキストに `[1]` | 脚注テキストに簡易 1 行書誌 | ○ |

@@ -1,4 +1,4 @@
-\ProvidesFile{sist02.cbx}[2026/12/21 v7.0 biblatex citation style for SIST02 (Strict Numeric Comp + Slide Mode)]
+\ProvidesFile{sist02.cbx}[2026/12/27 v7.1 biblatex citation style for SIST02 (Strict Numeric Comp + Slide Mode)]
 
 % ==============================================================================
 % SIST 02 準拠 biblatex 引用スタイルファイル (Citation Style)
@@ -288,6 +288,25 @@
      {\usebibmacro{cite:dump}%
       \usebibmacro{postnote}}}
 
+% \autocite (slide=true 時) 用: 本文中に番号を出さず、カウンタも進めずに下部へ出典を出力
+% ※ ltx-talk と通常クラス (article/jlreq 等) の両方で動作し、タグ付け互換を保つ
+\newcommand*{\sist@mkbibunmarkedfootnote}[1]{%
+  \begingroup
+    \let\sist@saved@fnmark\@thefnmark
+    \renewcommand*{\thefootnote}{}%
+    \let\@makefnmark\@empty
+    \footnotetext{#1}%
+    \global\let\@thefnmark\sist@saved@fnmark
+  \endgroup
+}
+
+\DeclareCiteCommand{\sist@unmarkedfootcite}[\sist@mkbibunmarkedfootnote]
+  {\usebibmacro{prenote}}
+  {\ifnumgreater{\value{citecount}}{1}{\printtext{\sist@slidecitesep}}{}%
+   \usebibmacro{sist:slide:print}}
+  {}
+  {\usebibmacro{postnote}\addperiod}
+
 % \smartcite: 脚注内なら括弧短縮引用、本文なら \footcite
 % ※ \iffootnote はラッパ展開前に判定する必要があるため、別コマンドで分岐する
 \DeclareCiteCommand{\sist@orig@smartcite}[\iffootnote{\mkbibparens}{\mkbibfootnote}]
@@ -446,8 +465,47 @@
   { \sist_dispatch_maincite:nnnnn {#1} {#2} {#3} {#4} {#5} }
 \RenewDocumentCommand {\parencite} { s o o m !o }
   { \sist_dispatch_maincite:nnnnn {#1} {#2} {#3} {#4} {#5} }
+
+% \autocite: slide=true では番号なし下部出典、slide=false では従来の数値引用へ委譲
+\cs_new_protected:Npn \sist_dispatch_autocite:nnnnn #1#2#3#4#5
+  {
+    \IfValueT {#5} { \sist_maybe_feature:nn {#4} {#5} }
+    \iftoggle{sist@slide}
+      {
+        \IfNoValueTF {#2}
+          { \sist@unmarkedfootcite{#4} }
+          {
+            \IfNoValueTF {#3}
+              { \sist@unmarkedfootcite[#2]{#4} }
+              { \sist@unmarkedfootcite[#2][#3]{#4} }
+          }
+      }
+      {
+        \IfBooleanTF {#1}
+          {
+            \IfNoValueTF {#2}
+              { \sist@numcite*{#4} }
+              {
+                \IfNoValueTF {#3}
+                  { \sist@numcite*[#2]{#4} }
+                  { \sist@numcite*[#2][#3]{#4} }
+              }
+          }
+          {
+            \IfNoValueTF {#2}
+              { \sist@numcite{#4} }
+              {
+                \IfNoValueTF {#3}
+                  { \sist@numcite[#2]{#4} }
+                  { \sist@numcite[#2][#3]{#4} }
+              }
+          }
+      }
+    \IfValueT {#5} { \sist_reemit_if_not_f:n {#5} }
+  }
+
 \RenewDocumentCommand {\autocite} { s o o m !o }
-  { \sist_dispatch_maincite:nnnnn {#1} {#2} {#3} {#4} {#5} }
+  { \sist_dispatch_autocite:nnnnn {#1} {#2} {#3} {#4} {#5} }
 
 \cs_new_protected:Npn \sist_dispatch_smartcite:nnnnn #1#2#3#4#5
   {
