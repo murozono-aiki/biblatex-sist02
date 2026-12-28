@@ -948,12 +948,14 @@
        {\href{\thefield{url}}{#1}}}%
     {#1}%
 }
+% \printtext 経由で遅延句読点バッファ (: 等) をリンクの外側へ先に出力する
+\DeclareFieldFormat{sist:slidelink}{\sist@slidelink{#1}}
 
 % スライド用のタイトル表示 (shorttitle は使わず title [+ subtitle] をそのまま使用しリンク化)
 \newbibmacro*{sist:slide:title}{%
   \iffieldundef{title}%
     {}%
-    {\sist@slidelink{%
+    {\printtext[sist:slidelink]{%
        \printfield[default]{title}%
        \iffieldundef{subtitle}%
          {}%

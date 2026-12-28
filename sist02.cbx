@@ -141,7 +141,7 @@
 % スライド用の短縮引用リンク (URL / DOI がある場合のみリンク化、未定義文献への壊れた内部リンク防止)
 \newcommand*{\sist@slidecitelink}[1]{%
   \ifcsdef{sist@slidelink}%
-    {\sist@slidelink{#1}}%
+    {\printtext[sist:slidelink]{#1}}%
     {#1}%
 }
 
